@@ -1,0 +1,93 @@
+# =====================================================================
+# Urban Heat Mitigation AI/ML  —  configuration
+# Everything about the study area, data, model and interventions lives
+# here.  Changing the city = editing the `aoi` block below.
+# =====================================================================
+
+project:
+  name: "Urban Heat Mitigation AI/ML"
+  seed: 42
+  out_dir: "outputs"
+
+# --- Area of interest -------------------------------------------------
+# Default: Delhi, India (fits the CPCB / Indian-city framing of the
+# problem statement). Replace name + bbox to target any other city.
+aoi:
+  city: "Delhi"
+  country: "India"
+  # Bounding box in WGS84 lon/lat  [min_lon, min_lat, max_lon, max_lat]
+  bbox: [77.00, 28.45, 77.35, 28.75]
+  # Analysis grid resolution in metres (Landsat thermal ~ 30-100 m)
+  resolution_m: 100
+  # Cap grid size so demos stay fast; raise for finer maps.
+  max_pixels: 200          # grid will be ~max_pixels x max_pixels
+
+# --- Data source ------------------------------------------------------
+data:
+  source: "synthetic"      # "synthetic" | "geotiff" | "gee"
+  # Used only when source == "geotiff": folder of aligned GeoTIFFs.
+  geotiff_dir: "data/rasters"
+  # Used only when source == "gee" (real satellite data).
+  gee:
+    project: "urban-heat-ai-501514"   # your Google Cloud project id (required for GEE)
+    start_date: "2023-04-01"   # summer window (peak heat) for compositing
+    end_date: "2023-06-30"
+
+# --- Model ------------------------------------------------------------
+model:
+  # Fraction of pixels held out for validation.
+  test_size: 0.25
+  # Hybrid physics-informed model:
+  #   physical prior (energy balance)  +  monotonic GBM residual learner
+  gbm:
+    max_iter: 400
+    learning_rate: 0.05
+    max_depth: 6
+    l2_regularization: 1.0
+
+# --- Hotspot detection ------------------------------------------------
+hotspots:
+  # Percentile of the heat-stress index above which a pixel is "hot".
+  percentile: 90
+  # Getis-Ord Gi* neighbourhood radius (pixels) and significance z.
+  gi_radius: 3
+  gi_z: 1.96
+
+# --- Cooling interventions -------------------------------------------
+# Each intervention edits one or more driver rasters. The trained model
+# re-predicts LST under the edited drivers to estimate cooling (delta-T).
+# Each intervention has a distinct "niche" (the land type it naturally suits)
+# so a diversified strategy places the right measure in the right place.
+interventions:
+  cool_roofs:
+    label: "Cool / high-albedo roofs"
+    applies_to: ["built_high"]                 # high-rise rooftops
+    delta_albedo: 0.30                          # raise albedo
+    unit_cost: 1.0
+  urban_greening:
+    label: "Urban greening (parks / grass)"
+    applies_to: ["bare"]                        # vacant / bare land -> parks
+    set_ndvi: 0.55
+    delta_albedo: 0.05
+    unit_cost: 2.0
+  tree_canopy:
+    label: "Street trees / canopy"
+    applies_to: ["built_low"]                   # residential streets
+    set_ndvi: 0.65                              # ET + shade cooling
+    delta_albedo: 0.02
+    unit_cost: 2.0
+  water_body:
+    label: "Water body / blue infrastructure"
+    applies_to: ["built_low"]                   # ponds / canals in built-up areas
+    to_class: "water"
+    unit_cost: 5.0
+
+optimization:
+  # "portfolio" = diversified: reserve an equal budget share per intervention
+  # (right measure in the right place), then spend leftover on the global
+  # cost-effectiveness optimum. "greedy" = pure cost-effectiveness optimum.
+  strategy: "portfolio"
+  # Total intervention budget in "cost units" (see unit_cost above).
+  budget: 1600
+  # Only treat pixels inside detected hotspots.
+  restrict_to_hotspots: true

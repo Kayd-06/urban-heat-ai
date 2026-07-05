@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+uhi-venv/
+.ipynb_checkpoints/
+
+# Outputs & data (keep the polished submission figures, ignore the rest)
+/outputs/*
+!/outputs/figures/
+data/rasters/*.tif
+
+# OS / editor
+.DS_Store
+Thumbs.db
